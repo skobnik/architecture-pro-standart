@@ -1,0 +1,53 @@
+@startuml c4-abs-detailed
+!include <C4/C4_Component>
+
+title АБС и интеграционный слой - Детализация
+' Delphi + Oracle, интеграция через REST API
+
+System_Boundary(абс_система, "Автоматизированная банковская система") {
+    
+    Container(десктоп_клиент, "Десктоп-клиент", "Delphi", "Windows приложение для сотрудников")
+    
+    ContainerDb(бд_абс, "База данных АБС", "Oracle Database", "Хранит все банковские данные")
+    
+    Component(plsql_логика, "PL/SQL бизнес-логика", "Хранимые процедуры", "Вся основная логика в БД")
+    Component(rest_адаптер, "REST API адаптер", "Oracle REST Data Services", "Предоставляет API к PL/SQL")
+    
+    Container(сервисный_слой, "Сервисный слой", ".NET Core 6", "Кэширование, агрегация, circuit breaker")
+    
+    Component(кэш_клиент, "Redis клиент", "StackExchange.Redis", "Кэширование данных из АБС")
+    Component(api_предоставление, "REST API", "ASP.NET Core", "Предоставляет данные внешним системам")
+}
+
+System_Boundary(внешние, "Внешние системы") {
+    Container(api_gateway, "API Gateway", ".NET Core", "Единая точка входа")
+    ContainerDb(кэш, "Кэш", "Redis", "Распределённый кэш")
+    Container(сервис_заявок, "Сервис заявок", ".NET Core", "Обработка заявок на депозиты")
+}
+
+Person(сотрудник, "Сотрудник банка", "Работает с АБС через десктоп-клиент")
+
+' Внутренние связи АБС
+Rel(сотрудник, десктоп_клиент, "Работает с системой", "GUI")
+Rel(десктоп_клиент, бд_абс, "SQL запросы", "ODBC/ADO")
+Rel(десктоп_клиент, plsql_логика, "Вызывает хранимые процедуры", "PL/SQL")
+Rel(rest_адаптер, plsql_логика, "Вызывает процедуры через API", "PL/SQL")
+Rel(сервисный_слой, rest_адаптер, "REST запросы", "HTTPS")
+Rel(сервисный_слой, кэш_клиент, "Кэширует данные", "Redis protocol")
+Rel(сервисный_слой, api_предоставление, "Предоставляет данные", "Внутренние вызовы")
+
+' Внешние интеграции
+Rel(api_gateway, api_предоставление, "Запрашивает данные клиентов", "HTTPS/REST")
+Rel(кэш_клиент, кэш, "Читает/пишет кэш", "Redis protocol")
+Rel(сервис_заявок, сервисный_слой, "Отправляет заявки на подтверждение", "HTTPS/REST")
+
+' Для MVP добавляем
+Component(новые_процедуры, "Новые PL/SQL процедуры", "PL/SQL", "Для работы с онлайн-заявками: confirm_deposit, get_client_data")
+Component(новые_таблицы, "Новые таблицы", "Oracle Tables", "deposit_online_applications, application_status_history")
+
+Rel(новые_процедуры, новые_таблицы, "Работает с таблицами", "SQL")
+Rel(rest_адаптер, новые_процедуры, "Предоставляет через API", "PL/SQL")
+
+Note right of бд_абс: Существующие таблицы:\n- clients\n- accounts\n- deposits\n- transactions\n\nНовые для MVP:\n- deposit_online_applications\n- application_status_history
+
+@enduml
